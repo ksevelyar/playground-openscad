@@ -1,11 +1,11 @@
 $fn = 128;
-height = 30;
+height = 20;
 base_height = 1.5;
 
 module diffuser_vanes() {
   vane_count = 16;
   vane_rise = 8;
-  vane_slope = 30;
+  vane_slope = 30; // steepness of the vane along the wall, degrees from horizontal
   vane_inner_radius = 25;
   vane_thickness = 1.6;
   wall_inner_radius = 49.85;
@@ -26,10 +26,7 @@ module diffuser_vanes() {
 
 union() {
   difference() {
-    union() {
-      cylinder(d=130, h=base_height);
-      cylinder(d=102.1, h=height);
-    }
+    cylinder(d=102.1, h=height);
 
     translate([0, 0, -1]) cylinder(d=99.7, h=62);
   }
