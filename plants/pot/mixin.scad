@@ -11,13 +11,17 @@ LEG_SLOPE = 1 / tan(LEG_ANGLE);
 LEG_WIDTH = 6;
 LEG_LENGTH = 35 - WALL_WIDTH - OVERCUT;
 
-PIN_LENGTH = LEG_LENGTH - WALL_WIDTH * 2;
-PIN_WIDTH = 3;
+FIT_GAP = 0.3;
+ASSEMBLY_MARGIN = 0.5;
+SOCKET_LENGTH = 27.9;
+SOCKET_WIDTH = 3.5;
+PIN_LENGTH = SOCKET_LENGTH - FIT_GAP * 2;
+PIN_WIDTH = SOCKET_WIDTH - FIT_GAP * 2;
+PIN_CHAMFER = 0.4;
 PIN_HEIGHT = POT_EDGE / 2 + 15 - WALL_WIDTH * 2;
-FIT_GAP = 0.5;
 
-FIRST_LEG_Y = WALL_WIDTH + FIT_GAP;
-SECOND_LEG_Y = POT_EDGE - LEG_WIDTH - WALL_WIDTH - FIT_GAP;
+FIRST_LEG_Y = WALL_WIDTH + ASSEMBLY_MARGIN;
+SECOND_LEG_Y = POT_EDGE - LEG_WIDTH - WALL_WIDTH - ASSEMBLY_MARGIN;
 
 SLOT_WIDTH = 3;
 SLOT_STEP = 6;
@@ -45,18 +49,29 @@ function leg_profile(slope) =
       [0, top_z],
   ];
 
-function pin_profile(slope, pin_length) =
+function pin_profile(slope, pin_length, chamfer = 0) =
   let (
     x0 = (LEG_LENGTH - pin_length) / 2,
     x1 = (LEG_LENGTH + pin_length) / 2,
     floor_z0 = WALL_WIDTH * 2 + slope * x0,
     floor_z1 = WALL_WIDTH * 2 + slope * x1,
-    top_z = WALL_WIDTH * 2 + PIN_HEIGHT
-  ) [
+    top_z = WALL_WIDTH * 2 + PIN_HEIGHT,
+    floor_chamfer_x = chamfer / sqrt(1 + slope * slope)
+  ) chamfer == 0 ? [
       [x0, floor_z0],
       [x1, floor_z1],
       [x1, top_z],
       [x0, top_z],
+    ]
+  : [
+    [x0 + floor_chamfer_x, floor_z0 + slope * floor_chamfer_x],
+    [x1 - floor_chamfer_x, floor_z1 - slope * floor_chamfer_x],
+    [x1, floor_z1 + chamfer],
+    [x1, top_z - chamfer],
+    [x1 - chamfer, top_z],
+    [x0 + chamfer, top_z],
+    [x0, top_z - chamfer],
+    [x0, floor_z0 + chamfer],
   ];
 
 module extruded_profile(profile, width) {
@@ -64,17 +79,69 @@ module extruded_profile(profile, width) {
       linear_extrude(height=width) polygon(points=profile);
 }
 
+module pin_vertical_edge_chamfers(pin_length, pin_width, chamfer) {
+  x0 = (LEG_LENGTH - pin_length) / 2;
+  x1 = (LEG_LENGTH + pin_length) / 2;
+  top_z = WALL_WIDTH * 2 + PIN_HEIGHT;
+
+  translate([0, 0, -OVERCUT])
+    linear_extrude(height=top_z + OVERCUT * 2) {
+      for (end = [0:1], side = [0:1]) {
+        edge_x = end == 0 ? x0 : x1;
+        inner_x = end == 0 ? edge_x + chamfer : edge_x - chamfer;
+        outside_x = end == 0 ? edge_x - OVERCUT : edge_x + OVERCUT;
+        edge_y = side == 0 ? 0 : pin_width;
+        inner_y = side == 0 ? edge_y + chamfer : edge_y - chamfer;
+        outside_y = side == 0 ? edge_y - OVERCUT : edge_y + OVERCUT;
+
+        polygon(
+          points=[
+            [outside_x, outside_y],
+            [inner_x, edge_y],
+            [edge_x, inner_y],
+          ]
+        );
+      }
+    }
+}
+
+module pin_top_edge_chamfers(pin_length, pin_width, chamfer) {
+  x0 = (LEG_LENGTH - pin_length) / 2;
+  top_z = WALL_WIDTH * 2 + PIN_HEIGHT;
+
+  for (side = [0:1]) {
+    outer_y = side == 0 ? 0 : pin_width;
+    inner_y = side == 0 ? chamfer : pin_width - chamfer;
+    outside_y = side == 0 ? -OVERCUT : pin_width + OVERCUT;
+
+    translate([x0 - OVERCUT, 0, top_z])
+      rotate([90, 0, 90])
+        linear_extrude(height=pin_length + OVERCUT * 2)
+          polygon(
+            points=[
+              [outside_y, OVERCUT],
+              [inner_y, 0],
+              [outer_y, -chamfer],
+            ]
+          );
+  }
+}
+
 module leg_with_pin(slope) {
   extruded_profile(leg_profile(slope), LEG_WIDTH);
   translate([0, (LEG_WIDTH - PIN_WIDTH) / 2, 0])
-    extruded_profile(pin_profile(slope, PIN_LENGTH), PIN_WIDTH);
+    difference() {
+      extruded_profile(pin_profile(slope, PIN_LENGTH, PIN_CHAMFER), PIN_WIDTH);
+      pin_vertical_edge_chamfers(PIN_LENGTH, PIN_WIDTH, PIN_CHAMFER);
+      pin_top_edge_chamfers(PIN_LENGTH, PIN_WIDTH, PIN_CHAMFER);
+    }
 }
 
 module leg_with_socket(slope) {
   difference() {
     extruded_profile(leg_profile(slope), LEG_WIDTH);
-    translate([0, (LEG_WIDTH - PIN_WIDTH - FIT_GAP) / 2, 0])
-      extruded_profile(pin_profile(slope, PIN_LENGTH + FIT_GAP), PIN_WIDTH + FIT_GAP);
+    translate([0, (LEG_WIDTH - SOCKET_WIDTH) / 2, 0])
+      extruded_profile(pin_profile(slope, SOCKET_LENGTH), SOCKET_WIDTH);
   }
 }
 
